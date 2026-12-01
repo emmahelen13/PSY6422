@@ -1,0 +1,202 @@
+---
+title: "Internet Addiction and Mental Health among Students in Malawi"
+author: "Emma Mills"
+format: html
+editor: visual
+---
+
+## Data Origins
+
+This project uses data from the study 'Internet Addiction and Mental Health Among College Students in Malawi'. This data set is accessible [here](https://openpsychologydata.metajnl.com/articles/10.5334/jopd.72). To downdload the data, scroll down to the section titled 'dataset description and access'. This section has a link to the Mendeley Data repository, where all the data is stored. I have saved the original data to my project in a folder titled 'data-raw'.
+
+## Research Questions
+
+This project will explore the question: Is there an association between internet addiction scores and mental health questionnaire scores among students in Malawi? This visualisation will hopefully show if there is a relationship between internet usage and mental health.
+
+## Data Preparation
+
+Firstly, all the necessary packages (tidyverse and janitor) were downloaded to clean the data. The read_csv() function was used to import the raw data. The clean_names() function was used to create the column names. Then, the glimpse() function was used to inspect the structure of the data, which identified which variables would be needed to create the visualisations.
+
+```{r}
+library(tidyverse)
+
+library(janitor)
+
+raw_data <- read_csv(
+"data-raw/Internet_Addiction_Malawi_Data.csv",
+show_col_types = FALSE
+) |>
+clean_names()
+
+iat_data_imported <- read_csv(
+"data-raw/IAT_data_imported.csv",
+show_col_types = FALSE
+) |>
+clean_names()
+
+# Rename questionnaire items to shorter names
+
+names(raw_data)[8:27] <- paste0("iat_q", 1:20)
+
+names(raw_data)[28:47] <- paste0("mental_q", 1:20)
+
+# Inspect the data
+
+glimpse(raw_data)
+```
+
+```{r}
+library(tidyverse)
+
+# Convert IAT responses into numeric scores
+iat_data <- raw_data |>
+  mutate(
+    across(
+      starts_with("iat_q"),
+      ~ case_when(
+        .x == "0=Does not Apply" ~ 0,
+        .x == "1=Rarely" ~ 1,
+        .x == "2=Occasionally" ~ 2,
+        .x == "3=Frequently" ~ 3,
+        .x == "4=Often" ~ 4,
+        .x == "5=Always" ~ 5,
+        .x == "99=Missing" ~ NA_real_,
+        TRUE ~ NA_real_
+      )
+    )
+  )
+
+# Calculate the total IAT score
+iat_data <- iat_data |>
+  mutate(
+    iat_score = rowSums(
+      across(starts_with("iat_q")),
+      na.rm = FALSE
+    )
+  )
+```
+
+The Internet Addiction Test (IAT) consisted of 20 questions. Responses to these questions were converted into numerical values of 0-5. Higher values represent more frequent behaviours associated with internet use. Any missing responses were labelled NA. An overall IAT score was calculated by summing all responses. 212 participants had missing IAT scores and were therefore removed from the histogram. The final results ranged from 0 to 90, with a mean of 39.9 and a median of 38.
+
+## Visualisations
+
+#### Visualisation 1: Distribution of Internet Addiction Scores on a Histogram
+
+```{r}
+ggplot(
+  iat_data,
+  aes(x = iat_score)
+) +
+  geom_histogram(
+    bins = 25,
+    fill = "lightblue",
+    colour = "white",
+    na.rm = TRUE
+  ) +
+  labs(
+    title = "Distribution of Internet Addiction Scores",
+    subtitle = "College students in Malawi",
+    x = "Internet Addiction Test score (0–100)",
+    y = "Number of students",
+    caption = "Mwakilama et al. (2022)"
+  ) +
+  theme_minimal()
+```
+
+I created a histogram to show the distribution of IAT scores using ggplot2. The x-axis represents the IAT score, while the y-axis represents the number of students. Missing IAT scores were removed from the plot using na.rm = TRUE. I chose to use a minimal theme and clear descriptive labels to ensure that the presentation of the visualisation was not too confusing to understand.
+
+#### Visualisation 2: Mental Health Questionnaire Responses on a Bar Chart
+
+```{r}
+mental_responses <- iat_data_imported |>
+  select(headache, appetite, sleep, fear, shaking, nervous,
+         digestion, troubled, unhappy, cry, enjoyment,
+         decisions, work, play, interest, worthless,
+         suicide, tiredness, uncomfortable, easily_tired) |>
+  pivot_longer(
+    cols = everything(),
+    names_to = "question",
+    values_to = "response"
+  ) |>
+  mutate(
+    response = case_when(
+      response == 0 ~ "Yes",
+      response == 1 ~ "No",
+      response == 7 ~ NA_character_,
+      TRUE ~ NA_character_
+    )
+  ) |>
+  filter(!is.na(response)) |>
+  count(question, response)
+
+ggplot(mental_responses, aes(x = question, y = n, fill = response)) +
+  geom_col(position = "dodge") +
+  labs(
+    title = "Mental Health Questionnaire Responses",
+    subtitle = "College students in Malawi",
+    x = "Mental health questionnaire item",
+    y = "Number of students",
+    fill = "Response",
+    caption = "Mwakilama et al. (2022)"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 90, hjust = 1)
+  )
+```
+
+I created a bar chart to compare responses to the SRQ-20 items. The select() function was used to find the relevant questionnaire. The pivot_longer() function was then used to change the format of the data, which made it easier to compare responses across different items. The case_when() function was used to recode the responses into "yes" and "no" categories, with the count() function being used to calculate the number of responses to each category. The geom_col() function was used to present the responses as side by side bars, allowing a clear comparison of "yes" and "no" responses for each item. A minimal theme was used, similar to visualisation 1.
+
+#### Visualisation 3: Association Between Internet Addiction Scores and Mental Health Questionnaire Responses on a Scatter Plot
+
+To create the final visualisation, the select() function was used to find student IDs and scores from both data sets. The inner_join() function was then used to combine the data sets based on the student IDs, alongside the filter() function removing missing IAT and SQR-20 scores. This prepared the data to be visualised on a scatter plot.
+
+```{r}
+scatter_data <- iat_data |>
+  select(sn, iat_score) |>
+  mutate(sn = as.character(sn)) |>
+  inner_join(
+    iat_data_imported |>
+      select(id, new_sqr_total) |>
+      mutate(id = as.character(id)),
+    by = c("sn" = "id")
+  ) |>
+  filter(
+    !is.na(iat_score),
+    !is.na(new_sqr_total)
+  )
+```
+
+```{r}
+ggplot(
+  scatter_data,
+  aes(x = iat_score, y = new_sqr_total)
+) +
+  geom_point(alpha = 0.5, colour = "lightblue") +
+  geom_smooth(method = "lm", se = TRUE, colour = "darkred") +
+  labs(
+    title = "Internet Addiction and Mental Health Scores",
+    x = "Internet Addiction Test score (0–100)",
+    y = "Mental Health Questionnaire score",
+    caption = "Mwakilama et al. (2022)"
+  ) +
+  theme_minimal()
+```
+
+I created a scatter plot to visualise the association between internet addiction and mental health, which answers the original research question. The ggplot() function was used so that the x-axis represents the IAT score and the y-axis represents the SQR-20 score. The geom_point() function was used to represent each students responses as a visible circle on the graph. The geom_smooth() function was used with the linear model method to add the trend line through the graph. Once again, a minimal theme was used, in line with the other graphs in this project.
+
+The scatter plot shows a positive relationship between internet addiction scores (IAT) and mental health questionnaire (SQR-20) scores among college students in Malawi. The upwards sloping regression line indicates that students with higher IAT scores tend to have higher scores on the SQR-20. This suggests that there is a correlation between internet addiction and mental health.
+
+## Summary
+
+#### Conclusion and Key Findings
+
+This project explored internet addiction and mental health among college students in Malawi using data from Mwakilama et al. (2022). The analysis of this included creating a histogram of the Internet Addiction Test (IAT) scores, a bar chart of the mental health questionnaire (SQR-20) responses, and a scatter plot of the association between IAT scores and SQR-20 responses.
+
+The histogram showed that IAT scores varied across students, with scores ranging from 0-90. The bar chart showed the number of "yes" and "no" responses the the SQR-20 questionnaire. The scatter plot showed a positive correlation between IAT scores and the SQR-20 responses. The upwards sloping regression line indicates that students with higher IAT scores tend to have higher scores on the SQR-20.
+
+#### Future Directions
+
+The visualisations in this project are clear for interpretation. However, they could be developed further for a better understanding of the concept.
+
+If this project was to be redone, the final visualisation of the scatter plot could be adapted in many ways. The light blue circles could be changed to different colours to show different student groups, such as age or gender. This would allow analysis of responses across different demographic groups, all within one visualisation. This would make the visualisation more useful for exploring different research questions on the data set.
